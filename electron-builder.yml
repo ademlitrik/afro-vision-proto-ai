@@ -48,7 +48,7 @@ mac:
       arch:
         - x64
         - arm64
-  artifactName: "Afro-Vision-AI-Studio-${version}.${ext}"
+  artifactName: "Afro-Vision-AI-Studio-${version}-${arch}.${ext}"
   category: public.app-category.photography
   icon: assets/icons/icon.png
   hardenedRuntime: true
