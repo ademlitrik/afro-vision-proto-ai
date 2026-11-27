@@ -19,7 +19,7 @@
     "make": "npm run dist",
     "dist": "npm run build && electron-builder",
     "dist:win": "npm run build && electron-builder --win",
-    "dist:mac": "npm install --no-save --force @img/sharp-darwin-x64@0.33.5 @img/sharp-libvips-darwin-x64@1.0.4 @img/sharp-darwin-arm64@0.33.5 @img/sharp-libvips-darwin-arm64@1.0.4 && npm run build && electron-builder --mac --publish never && mkdir -p dist && cp release/*.dmg dist/ 2>/dev/null || true",
+    "dist:mac": "node scripts/download-mac-sharp.mjs && npm run build && electron-builder --mac --publish never && mkdir -p dist && cp release/*.dmg dist/ 2>/dev/null || true",
     "test": "node scripts/run-test.mjs tests/verify-stage1.mjs",
     "test:stage2": "node scripts/run-test.mjs tests/verify-stage2.mjs",
     "test:stage3": "node scripts/run-test.mjs tests/verify-stage3.mjs",
