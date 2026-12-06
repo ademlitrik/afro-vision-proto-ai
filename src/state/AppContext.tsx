@@ -119,7 +119,10 @@ interface AppContextType {
 
   // Real Image Analysis Engine & Edits (Stage 4)
   analyzeCurrentPhoto: () => Promise<void>;
+  autoEnhanceActivePhoto: () => Promise<void>;
   updateEditParam: (key: keyof EditParameters, value: number) => Promise<void>;
+  previewEditParam: (key: keyof EditParameters, value: number) => void;
+  commitEditParam: (key: keyof EditParameters, value: number, baseline?: EditParameters | null) => Promise<void>;
   applyAiRecommendations: () => Promise<void>;
   resetEdits: () => Promise<void>;
 
@@ -591,9 +594,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const updateEditParam = async (key: keyof EditParameters, value: number) => {
+  const previewEditParam = (key: keyof EditParameters, value: number) => {
+    setActiveEdits(prev => (prev ? { ...prev, [key]: value } : prev));
+  };
+
+  const commitEditParam = async (
+    key: keyof EditParameters,
+    value: number,
+    baseline?: EditParameters | null
+  ) => {
     if (!activePhoto || !activeEdits) return;
-    setUndoStack(prev => [...prev.slice(-30), activeEdits]);
+    const undoSnap = baseline || activeEdits;
+    setUndoStack(prev => [...prev.slice(-30), undoSnap]);
     setRedoStack([]);
     const updated = { ...activeEdits, [key]: value };
     setActiveEdits(updated);
@@ -603,6 +615,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const countData = await apiService.getCounts(activeProject.id);
       setCounts(countData);
     }
+  };
+
+  const updateEditParam = async (key: keyof EditParameters, value: number) => {
+    await commitEditParam(key, value);
   };
 
   const undo = async () => {
@@ -621,6 +637,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setUndoStack(prev => [...prev, activeEdits]);
     setActiveEdits(next);
     await apiService.savePhotoEdits(activePhoto.id, next);
+  };
+
+  const autoEnhanceActivePhoto = async () => {
+    if (!activePhoto) return;
+    setIsAnalyzing(true);
+    setAnalysisError(null);
+    try {
+      const result = await apiService.analyzePhoto(activePhoto.id);
+      setActiveAnalysis(result);
+      if (activeEdits) {
+        setUndoStack(prev => [...prev.slice(-30), activeEdits]);
+        setRedoStack([]);
+      }
+      const rec = result.recommendations;
+      const saved = await apiService.savePhotoEdits(activePhoto.id, {
+        exposure: rec.exposure.value,
+        contrast: rec.contrast.value,
+        highlights: rec.highlights.value,
+        shadows: rec.shadows.value,
+        whites: rec.whites.value,
+        blacks: rec.blacks.value,
+        temperature: rec.temperature.value,
+        tint: rec.tint.value,
+        vibrance: rec.vibrance.value,
+        saturation: rec.saturation.value,
+        clarity: rec.clarity.value,
+        texture: rec.texture.value,
+        sharpening: rec.sharpening.value,
+        noise_reduction: rec.noiseReduction.value,
+        dehaze: rec.dehaze.value
+      });
+      setActiveEdits(saved);
+      setPhotos(prev =>
+        prev.map(p => (p.id === activePhoto.id ? { ...p, has_ai_analysis: 1, is_edited: 1 } : p))
+      );
+      setActivePhoto(prev => (prev ? { ...prev, has_ai_analysis: 1, is_edited: 1 } : null));
+      if (activeProject) {
+        const countData = await apiService.getCounts(activeProject.id);
+        setCounts(countData);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error('[AUTO ENHANCE ERROR]', msg);
+      setAnalysisError(msg);
+    } finally {
+      setIsAnalyzing(false);
+    }
   };
 
   const applyAiRecommendations = async () => {
@@ -1062,7 +1125,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         pastePhotos,
         moveSelectedPhotos,
         analyzeCurrentPhoto,
+        autoEnhanceActivePhoto,
         updateEditParam,
+        previewEditParam,
+        commitEditParam,
         applyAiRecommendations,
         resetEdits,
         importFilesPrompt,

@@ -82,18 +82,48 @@ input:focus, select:focus {
   position: relative;
 }
 
-/* Touch-friendly controls on mobile phones */
+/* Premium Touch Range Sliders */
+.av-range-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px !important;
+  border-radius: 999px;
+  border: none !important;
+  outline: none;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.av-range-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 3px solid var(--accent-gold);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+.av-range-slider:active::-webkit-slider-thumb {
+  transform: scale(1.16);
+}
+
+.av-range-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 3px solid var(--accent-gold);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+  cursor: pointer;
+}
+
+/* Touch-friendly scrolling on mobile phones */
 @media (max-width: 900px) {
-  input[type="range"] {
-    height: 22px !important;
-    cursor: pointer;
-  }
-
-  input[type="range"]::-webkit-slider-thumb {
-    width: 18px;
-    height: 18px;
-  }
-
   aside, main {
     -webkit-overflow-scrolling: touch;
   }

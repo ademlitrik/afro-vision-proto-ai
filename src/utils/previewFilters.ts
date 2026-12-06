@@ -1,3 +1,4 @@
+import React from 'react';
 import { EditParameters } from '../types/models';
 
 export interface ComputedFilterStyle {
@@ -6,17 +7,18 @@ export interface ComputedFilterStyle {
   vignetteStyle?: React.CSSProperties;
   tintOverlayColor?: string;
   tintOverlayOpacity?: number;
+  secondaryTintColor?: string;
+  secondaryTintOpacity?: number;
 }
 
 /**
  * Computes real-time CSS filter and transform styles from non-destructive EditParameters.
- * Enables zero-latency 60fps preview updates while dragging sliders.
+ * Enables zero-latency 60fps preview updates while dragging sliders on desktop and mobile.
  */
 export function computePreviewFilterStyle(
   edits?: EditParameters | null,
   isBeforeMode: boolean = false
 ): ComputedFilterStyle {
-  // In Before mode, return neutral unedited baseline
   if (!edits || isBeforeMode) {
     return {
       filter: 'none',
@@ -25,61 +27,57 @@ export function computePreviewFilterStyle(
   }
 
   // 1. Exposure & Light
-  // Exposure in EV stops: 2^EV (e.g. +1.0 EV = 200% brightness, -1.0 EV = 50% brightness)
   const exposureFactor = Math.pow(2, edits.exposure || 0);
+  const shadowLift = (edits.shadows || 0) * 0.0028;
+  const highlightPull = (edits.highlights || 0) * 0.0022;
+  const whitesBoost = (edits.whites || 0) * 0.0022;
+  const blacksPull = (edits.blacks || 0) * 0.0022;
 
-  // Blend shadows (+open shadows) and highlights (-pull back highlights) into perceptual luminance
-  const shadowLift = (edits.shadows || 0) * 0.0025;
-  const highlightPull = -(edits.highlights || 0) * 0.002;
-  const whitesBoost = (edits.whites || 0) * 0.002;
-  const blacksPull = -(edits.blacks || 0) * 0.002;
+  const totalBrightness = Math.max(
+    0.1,
+    Math.min(4.0, exposureFactor + shadowLift + highlightPull + whitesBoost + blacksPull)
+  );
 
-  const totalBrightness = Math.max(0.1, Math.min(4.0, exposureFactor + shadowLift + highlightPull + whitesBoost + blacksPull));
-
-  // 2. Contrast
+  // 2. Contrast, Clarity & Dehaze
   const contrastFactor = Math.max(0.2, Math.min(3.0, 1.0 + (edits.contrast || 0) / 100));
+  const clarityBonus = (edits.clarity || 0) * 0.0018;
+  const dehazeBonus = (edits.dehaze || 0) * 0.0022;
+  const finalContrast = Math.max(0.2, contrastFactor + clarityBonus + dehazeBonus);
 
   // 3. Saturation & Vibrance
   const satDelta = (edits.saturation || 0) / 100;
-  const vibDelta = (edits.vibrance || 0) / 100 * 0.65;
+  const vibDelta = ((edits.vibrance || 0) / 100) * 0.65;
   const totalSaturation = Math.max(0, Math.min(3.0, 1.0 + satDelta + vibDelta));
 
-  // 4. Clarity & Dehaze (mapped to midtone contrast & edge punch)
-  const clarityBonus = (edits.clarity || 0) * 0.0015;
-  const dehazeBonus = (edits.dehaze || 0) * 0.002;
-  const finalContrast = Math.max(0.2, contrastFactor + clarityBonus + dehazeBonus);
-
-  // 5. Sepia / Temperature & Tint Hue Rotation
+  // 4. Temperature & Tint (rendered independently so both work together)
   const temp = edits.temperature || 0;
   const tint = edits.tint || 0;
 
   let tintOverlayColor: string | undefined;
   let tintOverlayOpacity: number | undefined;
-
-  if (Math.abs(temp) > 1 || Math.abs(tint) > 1) {
-    // Generate blend color for accurate color temperature rendering
+  if (Math.abs(temp) > 1) {
     if (temp > 0) {
-      // Warm amber
       tintOverlayColor = '#ffaa33';
-      tintOverlayOpacity = Math.min(0.35, (temp / 100) * 0.35);
-    } else if (temp < 0) {
-      // Cool blue
+      tintOverlayOpacity = Math.min(0.38, (temp / 100) * 0.38);
+    } else {
       tintOverlayColor = '#3388ff';
-      tintOverlayOpacity = Math.min(0.35, (Math.abs(temp) / 100) * 0.35);
-    }
-
-    if (tint !== 0 && !tintOverlayColor) {
-      if (tint > 0) {
-        tintOverlayColor = '#ee33bb'; // magenta
-        tintOverlayOpacity = Math.min(0.25, (tint / 100) * 0.25);
-      } else {
-        tintOverlayColor = '#33dd55'; // green
-        tintOverlayOpacity = Math.min(0.25, (Math.abs(tint) / 100) * 0.25);
-      }
+      tintOverlayOpacity = Math.min(0.38, (Math.abs(temp) / 100) * 0.38);
     }
   }
 
-  // 6. Transform: Rotate, Flip H, Flip V
+  let secondaryTintColor: string | undefined;
+  let secondaryTintOpacity: number | undefined;
+  if (Math.abs(tint) > 1) {
+    if (tint > 0) {
+      secondaryTintColor = '#ee33bb';
+      secondaryTintOpacity = Math.min(0.28, (tint / 100) * 0.28);
+    } else {
+      secondaryTintColor = '#33dd55';
+      secondaryTintOpacity = Math.min(0.28, (Math.abs(tint) / 100) * 0.28);
+    }
+  }
+
+  // 5. Transform: Rotate, Flip H, Flip V
   const rotateDeg = edits.rotate || 0;
   const scaleX = edits.flip_h === 1 ? -1 : 1;
   const scaleY = edits.flip_v === 1 ? -1 : 1;
@@ -87,7 +85,7 @@ export function computePreviewFilterStyle(
   const transform = `rotate(${rotateDeg}deg) scale(${scaleX}, ${scaleY})`;
   const filter = `brightness(${totalBrightness.toFixed(3)}) contrast(${finalContrast.toFixed(3)}) saturate(${totalSaturation.toFixed(3)})`;
 
-  // 7. Vignette
+  // 6. Vignette
   let vignetteStyle: React.CSSProperties | undefined;
   const vignette = edits.vignette || 0;
   if (vignette !== 0) {
@@ -110,6 +108,8 @@ export function computePreviewFilterStyle(
     transform,
     vignetteStyle,
     tintOverlayColor,
-    tintOverlayOpacity
+    tintOverlayOpacity,
+    secondaryTintColor,
+    secondaryTintOpacity
   };
 }

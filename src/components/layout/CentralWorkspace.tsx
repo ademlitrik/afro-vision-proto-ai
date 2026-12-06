@@ -336,6 +336,10 @@ export const CentralWorkspace: React.FC = () => {
   const handlePhotoClick = (photoId: string, e: React.MouseEvent) => {
     if (e.shiftKey) {
       selectRange(photoId);
+    } else if (isMobile && !multiSelectMode && !e.ctrlKey && !e.metaKey) {
+      selectPhoto(photoId, false);
+      setMobileTab('develop');
+      setCurrentView('develop');
     } else {
       selectPhoto(photoId, e.ctrlKey || e.metaKey || multiSelectMode);
     }
@@ -814,7 +818,7 @@ export const CentralWorkspace: React.FC = () => {
                   draggable={false}
                 />
 
-                {/* Color Temperature Tint Overlay */}
+                {/* Color Temperature & Tint Overlays */}
                 {currentPreviewStyle.tintOverlayColor && (
                   <div
                     style={{
@@ -825,6 +829,21 @@ export const CentralWorkspace: React.FC = () => {
                       bottom: 0,
                       backgroundColor: currentPreviewStyle.tintOverlayColor,
                       opacity: currentPreviewStyle.tintOverlayOpacity,
+                      mixBlendMode: 'soft-light',
+                      pointerEvents: 'none'
+                    }}
+                  />
+                )}
+                {currentPreviewStyle.secondaryTintColor && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      backgroundColor: currentPreviewStyle.secondaryTintColor,
+                      opacity: currentPreviewStyle.secondaryTintOpacity,
                       mixBlendMode: 'soft-light',
                       pointerEvents: 'none'
                     }}
@@ -921,6 +940,21 @@ export const CentralWorkspace: React.FC = () => {
                         bottom: 0,
                         backgroundColor: afterStyle.tintOverlayColor,
                         opacity: afterStyle.tintOverlayOpacity,
+                        mixBlendMode: 'soft-light',
+                        pointerEvents: 'none'
+                      }}
+                    />
+                  )}
+                  {afterStyle.secondaryTintColor && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        backgroundColor: afterStyle.secondaryTintColor,
+                        opacity: afterStyle.secondaryTintOpacity,
                         mixBlendMode: 'soft-light',
                         pointerEvents: 'none'
                       }}

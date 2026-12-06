@@ -5,6 +5,7 @@ import { CentralWorkspace } from '../components/layout/CentralWorkspace';
 import { EditingPanel } from '../components/layout/EditingPanel';
 import { BottomStatusBar } from '../components/layout/BottomStatusBar';
 import { MobileBottomNav } from '../components/layout/MobileBottomNav';
+import { MobilePhotoEditor } from '../components/mobile/MobilePhotoEditor';
 import { ImportModal } from '../components/common/ImportModal';
 import { ExportModal } from '../components/common/ExportModal';
 import { AIAssistantModal } from '../components/common/AIAssistantModal';
@@ -21,14 +22,17 @@ export const App: React.FC = () => {
     isShortcutsOpen,
     setIsShortcutsOpen,
     showSidePanels,
-    mobileTab
+    mobileTab,
+    activePhoto
   } = useApp();
   const isMobile = useIsMobile();
 
+  const isMobileEditorFullScreen = isMobile && mobileTab === 'develop' && Boolean(activePhoto);
+
   return (
     <div className="app-container">
-      {/* 1. Top Application Bar */}
-      <TopAppBar />
+      {/* 1. Top Application Bar (hidden inside full-screen MobilePhotoEditor) */}
+      {!isMobileEditorFullScreen && <TopAppBar />}
 
       {/* Keyboard Shortcuts Modal */}
       <ShortcutsModal
@@ -36,46 +40,27 @@ export const App: React.FC = () => {
         onClose={() => setIsShortcutsOpen(false)}
       />
 
-      {/* 2. Main Studio Workspace: Desktop 3-Column vs Mobile Touch Layout */}
+      {/* 2. Main Studio Workspace */}
       {isMobile ? (
         <div className="main-body" style={{ flexDirection: 'column' }}>
-          {mobileTab === 'library' && <LibraryNav />}
-
-          {mobileTab === 'grid' && <CentralWorkspace />}
-
-          {mobileTab === 'develop' && (
-            <>
-              <div
-                style={{
-                  height: '44%',
-                  minHeight: 210,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  borderBottom: '1px solid var(--border-default)',
-                  flexShrink: 0
-                }}
-              >
-                <CentralWorkspace />
-              </div>
-              <EditingPanel />
-            </>
+          {isMobileEditorFullScreen ? (
+            <MobilePhotoEditor />
+          ) : mobileTab === 'library' ? (
+            <LibraryNav />
+          ) : (
+            <CentralWorkspace />
           )}
         </div>
       ) : (
         <div className="main-body">
-          {/* Left: Library & Culling Navigation */}
           {showSidePanels && <LibraryNav />}
-
-          {/* Center: Central Photo Canvas */}
           <CentralWorkspace />
-
-          {/* Right: Studio Editing & AI Inspector */}
           {showSidePanels && <EditingPanel />}
         </div>
       )}
 
       {/* 3. Bottom Navigation (Mobile) or Telemetry Status Bar (Desktop) */}
-      {isMobile ? <MobileBottomNav /> : <BottomStatusBar />}
+      {!isMobileEditorFullScreen && (isMobile ? <MobileBottomNav /> : <BottomStatusBar />)}
 
       {/* 4. Non-Blocking Import Progress & Diagnostic Modal */}
       <ImportModal />
