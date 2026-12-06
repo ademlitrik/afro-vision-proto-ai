@@ -26,6 +26,16 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-cap6-${{ hashFiles('package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-cap6-
+
       - name: Install dependencies
         run: npm install
 
@@ -49,7 +59,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleDebug --no-daemon || ./gradlew assembleDebug --no-daemon --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk ../dist/Afro-Vision-AI-Studio-Mobile-1.0.1.apk
 
       - name: Upload APK to Release v1.0.1
