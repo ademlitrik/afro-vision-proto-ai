@@ -1,0 +1,9 @@
+{
+  "appId": "com.afrovisionmedia.afrovisionaistudio",
+  "appName": "Afro Vision AI Studio",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "android": {
+    "backgroundColor": "#111214"
+  }
+}

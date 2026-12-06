@@ -9,9 +9,10 @@ import {
   Star,
   Heart,
   Flag,
-  RotateCw
+  Trash2
 } from 'lucide-react';
 import { Photo } from '../../types/models';
+import { useIsMobile } from '../../hooks/useIsMobile';
 
 interface LightboxModalProps {
   photos: Photo[];
@@ -20,6 +21,7 @@ interface LightboxModalProps {
   onRating?: (photoId: string, rating: number) => void;
   onFavorite?: (photoId: string) => void;
   onFlag?: (photoId: string, flag: 'pick' | 'unflagged' | 'reject') => void;
+  onDelete?: (photoId: string) => void;
   getMediaUrl: (path: string | null) => string;
 }
 
@@ -30,8 +32,10 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
   onRating,
   onFavorite,
   onFlag,
+  onDelete,
   getMediaUrl
 }) => {
+  const isMobile = useIsMobile();
   const [currentIndex, setCurrentIndex] = useState(() =>
     Math.max(0, photos.findIndex(p => p.id === initialPhotoId))
   );
@@ -44,10 +48,14 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const controlsTimer = useRef<ReturnType<typeof setTimeout>>();
 
-  const currentPhoto = photos[currentIndex];
-  if (!currentPhoto) return null;
+  // Touch gesture state
+  const pinchStartDist = useRef<number | null>(null);
+  const pinchStartZoom = useRef<number>(1);
+  const touchSwipeStart = useRef<{ x: number; y: number; time: number } | null>(null);
+  const lastTapTime = useRef<number>(0);
 
-  const imgUrl = getMediaUrl(currentPhoto.preview_path || currentPhoto.thumbnail_path || currentPhoto.file_path);
+  const safeIndex = Math.min(currentIndex, Math.max(0, photos.length - 1));
+  const currentPhoto = photos[safeIndex];
 
   const goPrev = useCallback(() => {
     setCurrentIndex(i => Math.max(0, i - 1));
@@ -73,6 +81,20 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
     setZoom(1);
     setPanOffset({ x: 0, y: 0 });
   };
+
+  // Auto-hide controls
+  const resetControlsTimer = useCallback(() => {
+    setShowControls(true);
+    if (controlsTimer.current) clearTimeout(controlsTimer.current);
+    controlsTimer.current = setTimeout(() => setShowControls(false), 3500);
+  }, []);
+
+  useEffect(() => {
+    resetControlsTimer();
+    return () => {
+      if (controlsTimer.current) clearTimeout(controlsTimer.current);
+    };
+  }, [resetControlsTimer]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -105,21 +127,11 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
     return () => window.removeEventListener('keydown', handleKey);
   }, [onClose, goPrev, goNext]);
 
-  // Auto-hide controls
-  const resetControlsTimer = useCallback(() => {
-    setShowControls(true);
-    if (controlsTimer.current) clearTimeout(controlsTimer.current);
-    controlsTimer.current = setTimeout(() => setShowControls(false), 3000);
-  }, []);
+  if (!currentPhoto) return null;
 
-  useEffect(() => {
-    resetControlsTimer();
-    return () => {
-      if (controlsTimer.current) clearTimeout(controlsTimer.current);
-    };
-  }, [resetControlsTimer]);
+  const imgUrl = getMediaUrl(currentPhoto.preview_path || currentPhoto.thumbnail_path || currentPhoto.file_path);
 
-  // Pan handlers
+  // Mouse pan handlers
   const handleMouseDown = (e: React.MouseEvent) => {
     if (zoom <= 1) return;
     setIsPanning(true);
@@ -151,6 +163,80 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
     }
   };
 
+  // Touch pinch-to-zoom, pan & swipe navigation
+  const getTouchDist = (t1: React.Touch, t2: React.Touch) => {
+    const dx = t1.clientX - t2.clientX;
+    const dy = t1.clientY - t2.clientY;
+    return Math.hypot(dx, dy);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    resetControlsTimer();
+    if (e.touches.length === 2) {
+      pinchStartDist.current = getTouchDist(e.touches[0], e.touches[1]);
+      pinchStartZoom.current = zoom;
+      touchSwipeStart.current = null;
+      setIsPanning(false);
+    } else if (e.touches.length === 1) {
+      const now = Date.now();
+      const touch = e.touches[0];
+      if (now - lastTapTime.current < 280) {
+        // Double tap toggles zoom
+        if (zoom > 1.05) {
+          fitToScreen();
+        } else {
+          setZoom(2.5);
+        }
+        lastTapTime.current = 0;
+        return;
+      }
+      lastTapTime.current = now;
+
+      if (zoom > 1) {
+        setIsPanning(true);
+        setPanStart({ x: touch.clientX - panOffset.x, y: touch.clientY - panOffset.y });
+      } else {
+        touchSwipeStart.current = { x: touch.clientX, y: touch.clientY, time: now };
+      }
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (e.touches.length === 2 && pinchStartDist.current) {
+      const dist = getTouchDist(e.touches[0], e.touches[1]);
+      const ratio = dist / pinchStartDist.current;
+      const nextZoom = Math.min(5, Math.max(1, pinchStartZoom.current * ratio));
+      setZoom(nextZoom);
+      if (nextZoom <= 1.01) {
+        setPanOffset({ x: 0, y: 0 });
+      }
+    } else if (e.touches.length === 1 && isPanning && zoom > 1) {
+      const touch = e.touches[0];
+      setPanOffset({
+        x: touch.clientX - panStart.x,
+        y: touch.clientY - panStart.y
+      });
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (e.touches.length < 2) {
+      pinchStartDist.current = null;
+    }
+    setIsPanning(false);
+    if (touchSwipeStart.current && e.changedTouches.length === 1 && zoom <= 1.05) {
+      const endTouch = e.changedTouches[0];
+      const dx = endTouch.clientX - touchSwipeStart.current.x;
+      const dy = endTouch.clientY - touchSwipeStart.current.y;
+      const elapsed = Date.now() - touchSwipeStart.current.time;
+      if (elapsed < 500 && Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        if (dx < 0) goNext();
+        else goPrev();
+      }
+    }
+    touchSwipeStart.current = null;
+  };
+
   return (
     <div
       ref={containerRef}
@@ -170,16 +256,20 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
 
       {/* Top Info Bar */}
       <div style={{ ...styles.topBar, opacity: showControls ? 1 : 0 }}>
-        <span style={styles.photoName}>{currentPhoto.file_name}</span>
-        <span style={styles.counter}>{currentIndex + 1} / {photos.length}</span>
-        <span style={styles.dimensions}>
-          {currentPhoto.width} × {currentPhoto.height}
+        <span className="truncate" style={{ ...styles.photoName, maxWidth: isMobile ? '45vw' : 'none' }}>
+          {currentPhoto.file_name}
         </span>
+        <span style={styles.counter}>{safeIndex + 1} / {photos.length}</span>
+        {!isMobile && (
+          <span style={styles.dimensions}>
+            {currentPhoto.width} × {currentPhoto.height}
+          </span>
+        )}
         <span style={styles.zoomLevel}>{Math.round(zoom * 100)}%</span>
       </div>
 
       {/* Navigation Arrows */}
-      {currentIndex > 0 && (
+      {safeIndex > 0 && !isMobile && (
         <button
           style={{ ...styles.navBtn, ...styles.navBtnLeft, opacity: showControls ? 1 : 0 }}
           onClick={(e) => { e.stopPropagation(); goPrev(); }}
@@ -188,7 +278,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
           <ChevronLeft size={32} />
         </button>
       )}
-      {currentIndex < photos.length - 1 && (
+      {safeIndex < photos.length - 1 && !isMobile && (
         <button
           style={{ ...styles.navBtn, ...styles.navBtnRight, opacity: showControls ? 1 : 0 }}
           onClick={(e) => { e.stopPropagation(); goNext(); }}
@@ -200,9 +290,16 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
 
       {/* Main Image */}
       <div
-        style={styles.imageContainer}
+        style={{
+          ...styles.imageContainer,
+          padding: isMobile ? '52px 8px 135px 8px' : '50px 70px 120px 70px',
+          touchAction: 'none'
+        }}
         onMouseDown={handleMouseDown}
         onWheel={handleWheel}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
       >
         <img
           src={imgUrl}
@@ -224,7 +321,17 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
       </div>
 
       {/* Bottom Controls Bar */}
-      <div style={{ ...styles.bottomBar, opacity: showControls ? 1 : 0 }}>
+      <div
+        style={{
+          ...styles.bottomBar,
+          opacity: showControls ? 1 : 0,
+          maxWidth: isMobile ? '96vw' : 'auto',
+          overflowX: isMobile ? 'auto' : 'visible',
+          gap: isMobile ? 8 : 12,
+          padding: isMobile ? '7px 10px' : '8px 16px'
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Zoom Controls */}
         <div style={styles.controlGroup}>
           <button style={styles.controlBtn} onClick={zoomOut} title="Zoom Out (-)">
@@ -298,6 +405,25 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
             />
           </button>
         )}
+
+        {/* Delete */}
+        {onDelete && (
+          <button
+            style={styles.controlBtn}
+            onClick={() => {
+              const idToRemove = currentPhoto.id;
+              onDelete(idToRemove);
+              if (photos.length <= 1) {
+                onClose();
+              } else if (safeIndex >= photos.length - 1) {
+                setCurrentIndex(Math.max(0, safeIndex - 1));
+              }
+            }}
+            title="Remove Photo (Del)"
+          >
+            <Trash2 size={16} color="#f87171" />
+          </button>
+        )}
       </div>
 
       {/* Bottom Filmstrip */}
@@ -307,7 +433,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
             key={p.id}
             style={{
               ...styles.filmstripItem,
-              ...(idx === currentIndex ? styles.filmstripItemActive : {})
+              ...(idx === safeIndex ? styles.filmstripItemActive : {})
             }}
             onClick={() => {
               setCurrentIndex(idx);
@@ -383,13 +509,13 @@ const styles: Record<string, React.CSSProperties> = {
   dimensions: {
     color: '#6b7280',
     fontSize: 11,
-    fontFamily: 'JetBrains Mono, monospace'
+    fontFamily: 'var(--font-mono)'
   },
   zoomLevel: {
     color: '#e2a439',
     fontSize: 12,
     fontWeight: 600,
-    fontFamily: 'JetBrains Mono, monospace'
+    fontFamily: 'var(--font-mono)'
   },
   navBtn: {
     position: 'absolute',
@@ -416,8 +542,7 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     justifyContent: 'center',
     width: '100%',
-    overflow: 'hidden',
-    padding: '50px 70px 120px 70px'
+    overflow: 'hidden'
   },
   image: {
     maxWidth: '100%',
@@ -446,7 +571,8 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     gap: 4,
     borderRight: '1px solid rgba(255,255,255,0.08)',
-    paddingRight: 10
+    paddingRight: 10,
+    flexShrink: 0
   },
   controlBtn: {
     backgroundColor: 'rgba(255,255,255,0.06)',
@@ -456,7 +582,8 @@ const styles: Record<string, React.CSSProperties> = {
     color: '#d1d5db',
     cursor: 'pointer',
     display: 'flex',
-    alignItems: 'center'
+    alignItems: 'center',
+    flexShrink: 0
   },
   starBtn: {
     backgroundColor: 'transparent',

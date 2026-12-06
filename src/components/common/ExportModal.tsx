@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../../hooks/useApp';
-import { apiService } from '../../services/api';
+import { apiService, isElectronDesktop } from '../../services/api';
 import {
   Download,
   Folder,
@@ -9,7 +9,8 @@ import {
   AlertCircle,
   Loader2,
   Sliders,
-  FileImage
+  FileImage,
+  Share2
 } from 'lucide-react';
 
 interface ExportModalProps {
@@ -19,8 +20,9 @@ interface ExportModalProps {
 
 export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => {
   const { photos, selectedPhotoIds, activePhoto } = useApp();
+  const isDesktop = isElectronDesktop();
 
-  const [destinationFolder, setDestinationFolder] = useState<string>('');
+  const [destinationFolder, setDestinationFolder] = useState<string>(isDesktop ? '' : 'Device Downloads / Share Sheet');
   const [format, setFormat] = useState<'jpeg' | 'png' | 'webp'>('jpeg');
   const [quality, setQuality] = useState<number>(90);
   const [resolutionMode, setResolutionMode] = useState<'original' | '4k' | 'fhd' | 'custom'>('original');
@@ -58,7 +60,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
   };
 
   const handleStartExport = async () => {
-    if (!destinationFolder.trim()) {
+    if (isDesktop && !destinationFolder.trim()) {
       setErrorMessage('Please select a destination folder first.');
       return;
     }
@@ -132,23 +134,30 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
                 </span>
               </div>
 
-              {/* Destination Folder */}
-              <div style={styles.section}>
-                <label style={styles.label}>Destination Folder</label>
-                <div style={styles.folderRow}>
-                  <input
-                    type="text"
-                    readOnly
-                    placeholder="Select where to save exported files..."
-                    value={destinationFolder}
-                    style={styles.folderInput}
-                  />
-                  <button style={styles.browseBtn} onClick={handleSelectFolder} disabled={isExporting}>
-                    <Folder size={14} style={{ marginRight: 6 }} />
-                    Browse...
-                  </button>
+              {/* Destination Folder (Desktop) / Device Save Info (Mobile) */}
+              {isDesktop ? (
+                <div style={styles.section}>
+                  <label style={styles.label}>Destination Folder</label>
+                  <div style={styles.folderRow}>
+                    <input
+                      type="text"
+                      readOnly
+                      placeholder="Select where to save exported files..."
+                      value={destinationFolder}
+                      style={styles.folderInput}
+                    />
+                    <button style={styles.browseBtn} onClick={handleSelectFolder} disabled={isExporting}>
+                      <Folder size={14} style={{ marginRight: 6 }} />
+                      Browse...
+                    </button>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div style={styles.scopeNotice}>
+                  <Share2 size={15} color="#22c55e" />
+                  <span>Graded photos will save directly to your phone Downloads folder and can be shared to your Gallery.</span>
+                </div>
+              )}
 
               {/* Format & Quality */}
               <div style={styles.twoCol}>
@@ -237,9 +246,25 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
         {/* Footer */}
         <div style={styles.footer}>
           {exportResult ? (
-            <button style={styles.actionBtnPrimary} onClick={onClose}>
-              Done
-            </button>
+            <>
+              {!isDesktop && apiService.shareLastExport && (
+                <button
+                  style={{
+                    ...styles.browseBtn,
+                    backgroundColor: 'rgba(34, 197, 94, 0.15)',
+                    borderColor: 'rgba(34, 197, 94, 0.4)',
+                    color: '#4ade80'
+                  }}
+                  onClick={() => apiService.shareLastExport?.().catch(() => {})}
+                >
+                  <Share2 size={14} style={{ marginRight: 6 }} />
+                  Share / Save to Gallery
+                </button>
+              )}
+              <button style={styles.actionBtnPrimary} onClick={onClose}>
+                Done
+              </button>
+            </>
           ) : (
             <>
               <button style={styles.cancelBtn} onClick={onClose} disabled={isExporting}>
@@ -248,7 +273,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
               <button
                 style={{ ...styles.actionBtnPrimary, ...(isExporting ? { opacity: 0.7 } : {}) }}
                 onClick={handleStartExport}
-                disabled={isExporting || !destinationFolder}
+                disabled={isExporting || (isDesktop && !destinationFolder)}
               >
                 {isExporting ? (
                   <>

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { useApp } from '../../hooks/useApp';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import {
   Sliders,
   Star,
@@ -31,9 +32,11 @@ export const PhotoContextMenu: React.FC<PhotoContextMenuProps> = ({
   y,
   onClose
 }) => {
+  const isMobile = useIsMobile();
   const {
     selectPhoto,
     setCurrentView,
+    setMobileTab,
     updateRating,
     updateFlag,
     toggleFavorite,
@@ -53,24 +56,29 @@ export const PhotoContextMenu: React.FC<PhotoContextMenuProps> = ({
 
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // Close when clicking outside
+  // Close when clicking or tapping outside
   useEffect(() => {
-    const handleOutsideClick = (e: MouseEvent) => {
+    const handleOutsideClick = (e: MouseEvent | TouchEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         onClose();
       }
     };
     window.addEventListener('mousedown', handleOutsideClick);
-    return () => window.removeEventListener('mousedown', handleOutsideClick);
+    window.addEventListener('touchstart', handleOutsideClick);
+    return () => {
+      window.removeEventListener('mousedown', handleOutsideClick);
+      window.removeEventListener('touchstart', handleOutsideClick);
+    };
   }, [onClose]);
 
-  // Adjust positioning to stay within window bounds
-  const adjustedX = Math.min(x, window.innerWidth - 220);
-  const adjustedY = Math.min(y, window.innerHeight - 380);
+  // Adjust positioning to stay within window bounds (especially on narrow phones)
+  const adjustedX = Math.max(8, Math.min(x, window.innerWidth - 230));
+  const adjustedY = Math.max(8, Math.min(y, window.innerHeight - Math.min(420, window.innerHeight - 24)));
 
   const handleOpenInDevelop = () => {
     selectPhoto(photoId);
     setCurrentView('develop');
+    if (isMobile) setMobileTab('develop');
     onClose();
   };
 
@@ -238,6 +246,8 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: 6,
     boxShadow: '0 8px 24px rgba(0, 0, 0, 0.7)',
     width: 220,
+    maxHeight: '82vh',
+    overflowY: 'auto',
     padding: '6px 0',
     fontSize: 12,
     color: '#e5e7eb',

@@ -1,5 +1,7 @@
 import React from 'react';
 import { useApp } from '../../hooks/useApp';
+import { useIsMobile } from '../../hooks/useIsMobile';
+import { isElectronDesktop } from '../../services/api';
 import {
   Image,
   Flag,
@@ -16,7 +18,9 @@ import {
 import { LibraryFilterType } from '../../types/models';
 
 export const LibraryNav: React.FC = () => {
-  const { activeFilter, setActiveFilter, counts, systemInfo, setSearchQuery, searchQuery, showSidePanels } = useApp();
+  const { activeFilter, setActiveFilter, counts, systemInfo, setSearchQuery, searchQuery, setMobileTab } = useApp();
+  const isMobile = useIsMobile();
+  const isDesktop = isElectronDesktop();
 
   interface NavItem {
     id: LibraryFilterType;
@@ -58,7 +62,10 @@ export const LibraryNav: React.FC = () => {
               ...styles.navButton,
               ...(isActive ? styles.navButtonActive : {})
             }}
-            onClick={() => setActiveFilter(item.id)}
+            onClick={() => {
+              setActiveFilter(item.id);
+              if (isMobile) setMobileTab('grid');
+            }}
           >
             <div style={styles.navLeft}>
               <span style={{ color: item.color || 'inherit', display: 'flex' }}>{item.icon}</span>
@@ -72,7 +79,12 @@ export const LibraryNav: React.FC = () => {
   );
 
   return (
-    <aside style={styles.container}>
+    <aside
+      style={{
+        ...styles.container,
+        ...(isMobile ? { width: '100%', flex: 1, borderRight: 'none' } : {})
+      }}
+    >
       {renderNavSection('CATALOG', catalogItems)}
       {renderNavSection('CULLING & FLAGS', cullingItems)}
       {renderNavSection('QUICK WORKFLOWS', workflowItems)}
@@ -87,7 +99,10 @@ export const LibraryNav: React.FC = () => {
             ...styles.navButton,
             ...(searchQuery.toLowerCase() === 'portrait' ? styles.navButtonActive : {})
           }}
-          onClick={() => setSearchQuery(searchQuery.toLowerCase() === 'portrait' ? '' : 'portrait')}
+          onClick={() => {
+            setSearchQuery(searchQuery.toLowerCase() === 'portrait' ? '' : 'portrait');
+            if (isMobile) setMobileTab('grid');
+          }}
         >
           <div style={styles.navLeft}>
             <FolderKanban size={15} color="#e2a439" />
@@ -100,7 +115,10 @@ export const LibraryNav: React.FC = () => {
             ...styles.navButton,
             ...(searchQuery.toLowerCase() === 'wedding' ? styles.navButtonActive : {})
           }}
-          onClick={() => setSearchQuery(searchQuery.toLowerCase() === 'wedding' ? '' : 'wedding')}
+          onClick={() => {
+            setSearchQuery(searchQuery.toLowerCase() === 'wedding' ? '' : 'wedding');
+            if (isMobile) setMobileTab('grid');
+          }}
         >
           <div style={styles.navLeft}>
             <FolderKanban size={15} color="#3b82f6" />
@@ -114,10 +132,16 @@ export const LibraryNav: React.FC = () => {
       <div style={styles.footerSection}>
         <div style={styles.footerRow}>
           <HardDrive size={13} color="#646a78" />
-          <span style={styles.footerText}>SQLite WAL Active</span>
+          <span style={styles.footerText}>
+            {isDesktop ? 'SQLite WAL Active' : 'Offline Catalog (IndexedDB)'}
+          </span>
         </div>
         <div style={styles.footerSubText}>
-          {systemInfo?.platform === 'win32' ? 'Windows x64 Native Storage' : 'Native Storage'}
+          {isDesktop
+            ? systemInfo?.platform === 'win32'
+              ? 'Windows x64 Native Storage'
+              : 'Native Storage'
+            : '100% On-Device Private Storage'}
         </div>
       </div>
     </aside>

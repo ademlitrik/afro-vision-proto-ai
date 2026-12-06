@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../../hooks/useApp';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import {
   Aperture,
   FolderOpen,
@@ -17,6 +18,7 @@ import {
 import { ViewMode } from '../../state/AppContext';
 
 export const TopAppBar: React.FC = () => {
+  const isMobile = useIsMobile();
   const {
     activeProject,
     projects,
@@ -56,27 +58,29 @@ export const TopAppBar: React.FC = () => {
   return (
     <header style={styles.header}>
       {/* Brand & Project Selector */}
-      <div style={styles.leftSection}>
+      <div style={{ ...styles.leftSection, gap: isMobile ? 6 : 12, minWidth: 0 }}>
         <div style={styles.brand}>
           <div style={styles.logoIcon}>
             <Aperture size={18} color="#e2a439" />
           </div>
-          <div style={styles.brandText}>
-            <span style={styles.brandTitle}>AFRO VISION</span>
-            <span style={styles.brandBadge}>AI STUDIO</span>
-          </div>
+          {!isMobile && (
+            <div style={styles.brandText}>
+              <span style={styles.brandTitle}>AFRO VISION</span>
+              <span style={styles.brandBadge}>AI STUDIO</span>
+            </div>
+          )}
         </div>
 
-        <div style={styles.divider} />
+        {!isMobile && <div style={styles.divider} />}
 
         {/* Project Selector */}
-        <div style={{ position: 'relative' }}>
+        <div style={{ position: 'relative', minWidth: 0 }}>
           <button
-            style={styles.projectButton}
+            style={{ ...styles.projectButton, padding: isMobile ? '4px 7px' : '4px 10px' }}
             onClick={() => setShowDropdown(!showDropdown)}
             title="Switch or manage catalogs"
           >
-            <span style={styles.projectName}>
+            <span style={{ ...styles.projectName, maxWidth: isMobile ? 95 : 180 }}>
               {activeProject ? activeProject.name : 'Default Session'}
             </span>
             <ChevronDown size={14} color="#9da3af" />
@@ -117,35 +121,37 @@ export const TopAppBar: React.FC = () => {
         </div>
       </div>
 
-      {/* Center View Mode Switcher */}
-      <div style={styles.centerSection}>
-        <div style={styles.modeSwitcher}>
-          {views.map(v => {
-            const isActive = currentView === v.id;
-            return (
-              <button
-                key={v.id}
-                style={{
-                  ...styles.modeTab,
-                  ...(isActive ? styles.modeTabActive : {})
-                }}
-                onClick={() => {
-                  setCurrentView(v.id);
-                  if (v.id === 'match_look') {
-                    setIsAiAssistantOpen(true);
-                  }
-                }}
-              >
-                {v.icon}
-                <span style={{ marginLeft: 6 }}>{v.label}</span>
-              </button>
-            );
-          })}
+      {/* Center View Mode Switcher (Desktop only; mobile uses MobileBottomNav) */}
+      {!isMobile && (
+        <div style={styles.centerSection}>
+          <div style={styles.modeSwitcher}>
+            {views.map(v => {
+              const isActive = currentView === v.id;
+              return (
+                <button
+                  key={v.id}
+                  style={{
+                    ...styles.modeTab,
+                    ...(isActive ? styles.modeTabActive : {})
+                  }}
+                  onClick={() => {
+                    setCurrentView(v.id);
+                    if (v.id === 'match_look') {
+                      setIsAiAssistantOpen(true);
+                    }
+                  }}
+                >
+                  {v.icon}
+                  <span style={{ marginLeft: 6 }}>{v.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Right Actions & Hardware Badge */}
-      <div style={styles.rightSection}>
+      <div style={{ ...styles.rightSection, gap: isMobile ? 6 : 8 }}>
         <button
           style={{ ...styles.actionButton, opacity: canUndo ? 1 : 0.4 }}
           onClick={undo}
@@ -169,23 +175,25 @@ export const TopAppBar: React.FC = () => {
           onClick={importFilesPrompt}
           title="Import Photographs (Ctrl+I)"
         >
-          <FolderOpen size={14} style={{ marginRight: 6 }} />
+          <FolderOpen size={14} style={{ marginRight: isMobile ? 4 : 6 }} />
           <span>Import</span>
         </button>
 
-        <button
-          style={{ ...styles.actionButton, ...styles.actionButtonPrimary }}
-          onClick={() => setIsExportModalOpen(true)}
-          title="Export Selected Photos (Ctrl+E)"
-        >
-          <Download size={14} style={{ marginRight: 6 }} />
-          <span>Export</span>
-        </button>
+        {!isMobile && (
+          <button
+            style={{ ...styles.actionButton, ...styles.actionButtonPrimary }}
+            onClick={() => setIsExportModalOpen(true)}
+            title="Export Selected Photos (Ctrl+E)"
+          >
+            <Download size={14} style={{ marginRight: 6 }} />
+            <span>Export</span>
+          </button>
+        )}
 
-        <div style={styles.divider} />
+        {!isMobile && <div style={styles.divider} />}
 
         {/* Telemetry pill */}
-        {systemInfo && (
+        {!isMobile && systemInfo && (
           <div style={styles.telemetryPill} title={`Node ${systemInfo.nodeVersion} | Electron ${systemInfo.electronVersion} | RAM ${systemInfo.totalMemoryGb}GB`}>
             <Cpu size={12} color="#9da3af" style={{ marginRight: 4 }} />
             <span>{systemInfo.cpuCount} Cores</span>

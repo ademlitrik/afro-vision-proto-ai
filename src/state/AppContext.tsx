@@ -61,10 +61,12 @@ interface AppContextType {
   isShortcutsOpen: boolean;
   setIsShortcutsOpen: (open: boolean) => void;
 
-  // Workspace Panel Toggles
+  // Workspace Panel Toggles & Mobile Navigation
   showSidePanels: boolean;
   setShowSidePanels: (show: boolean) => void;
   toggleSidePanels: () => void;
+  mobileTab: 'grid' | 'develop' | 'library' | 'ai';
+  setMobileTab: (tab: 'grid' | 'develop' | 'library' | 'ai') => void;
 
   // Undo / Redo
   undo: () => Promise<void>;
@@ -125,6 +127,7 @@ interface AppContextType {
   importFilesPrompt: () => Promise<void>;
   importFolderPrompt: () => Promise<void>;
   importSourcePaths: (paths: string[]) => Promise<void>;
+  importFileList: (files: File[]) => Promise<void>;
   loadSamplePhotos: () => Promise<void>;
   cancelActiveImport: () => Promise<void>;
 
@@ -186,6 +189,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isShortcutsOpen, setIsShortcutsOpen] = useState<boolean>(false);
   const [showSidePanels, setShowSidePanels] = useState<boolean>(true);
   const toggleSidePanels = () => setShowSidePanels(prev => !prev);
+  const [mobileTab, setMobileTab] = useState<'grid' | 'develop' | 'library' | 'ai'>('grid');
   const [isAiAssistantOpen, setIsAiAssistantOpen] = useState<boolean>(false);
   const [copiedEdits, setCopiedEdits] = useState<Partial<EditParameters> | null>(null);
   const [photoClipboard, setPhotoClipboard] = useState<{ ids: string[]; mode: 'copy' | 'cut' } | null>(null);
@@ -678,6 +682,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const importFileList = async (files: File[]) => {
+    if (!activeProject || files.length === 0 || !apiService.importFileObjects) return;
+    setIsImporting(true);
+    try {
+      const result = await apiService.importFileObjects(files, activeProject.id);
+      setImportResult(result);
+      await refreshPhotos();
+      const updatedCache = await apiService.getCacheStats();
+      setCacheStats(updatedCache);
+    } catch (err) {
+      console.error('[MOBILE FILE IMPORT ERROR]', err);
+    } finally {
+      setIsImporting(false);
+      setImportProgress(null);
+    }
+  };
+
   const importFilesPrompt = async () => {
     const files = await apiService.selectFiles();
     if (files.length > 0) {
@@ -1047,6 +1068,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         importFilesPrompt,
         importFolderPrompt,
         importSourcePaths,
+        importFileList,
         loadSamplePhotos,
         cancelActiveImport,
         presets,
@@ -1063,6 +1085,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showSidePanels,
         setShowSidePanels,
         toggleSidePanels,
+        mobileTab,
+        setMobileTab,
         copiedEdits,
         copyEdits,
         pasteEdits,

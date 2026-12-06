@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../../hooks/useApp';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { EditParameters } from '../../types/models';
 import {
   Sparkles,
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react';
 
 export const EditingPanel: React.FC = () => {
+  const isMobile = useIsMobile();
   const {
     activePhoto,
     activePhotoMetadata,
@@ -120,7 +122,12 @@ export const EditingPanel: React.FC = () => {
   const hist = activeAnalysis?.measured?.histogram;
 
   return (
-    <aside style={styles.container}>
+    <aside
+      style={{
+        ...styles.container,
+        ...(isMobile ? { width: '100%', flex: 1, minHeight: 0, borderLeft: 'none' } : {})
+      }}
+    >
       {/* HISTOGRAM & EXIF */}
       <div style={styles.sectionHeader} onClick={() => toggleSection('histogram')}>
         <div style={styles.sectionHeaderTitle}>

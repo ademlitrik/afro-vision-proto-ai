@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useApp } from '../../hooks/useApp';
+import { apiService } from '../../services/api';
 import { SortField } from '../../state/AppContext';
 import {
   Grid,
@@ -27,15 +28,21 @@ import {
   Scissors,
   Clipboard,
   CopyPlus,
-  FolderSymlink
+  FolderSymlink,
+  MoreVertical
 } from 'lucide-react';
 import { formatBytes } from '../../utils/formatters';
+import { resolveMediaUrl } from '../../utils/mediaUrl';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { FlagType } from '../../types/models';
 import { computePreviewFilterStyle } from '../../utils/previewFilters';
 import { PhotoContextMenu } from '../common/PhotoContextMenu';
 import { LightboxModal } from '../common/LightboxModal';
 
 export const CentralWorkspace: React.FC = () => {
+  const isMobile = useIsMobile();
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const {
     photos,
     selectedPhotoIds,
@@ -55,6 +62,7 @@ export const CentralWorkspace: React.FC = () => {
     importFilesPrompt,
     importFolderPrompt,
     importSourcePaths,
+    importFileList,
     loadSamplePhotos,
     updateRating,
     updateFlag,
@@ -67,6 +75,7 @@ export const CentralWorkspace: React.FC = () => {
     applyBatchAiCorrections,
     currentView,
     setCurrentView,
+    setMobileTab,
     copyEdits,
     pasteEdits,
     rotatePhoto,
@@ -315,14 +324,12 @@ export const CentralWorkspace: React.FC = () => {
 
     if (paths.length > 0) {
       await importSourcePaths(paths);
+    } else if (files.length > 0) {
+      await importFileList(Array.from(files));
     }
   };
 
-  const getMediaUrl = (absPath: string | null): string => {
-    if (!absPath) return '';
-    const normalized = absPath.replace(/\\/g, '/');
-    return `media:///${normalized}`;
-  };
+  const getMediaUrl = (absPath: string | null): string => resolveMediaUrl(absPath);
 
   const hasMultiSelection = selectedPhotoIds.length > 1;
 
@@ -330,7 +337,7 @@ export const CentralWorkspace: React.FC = () => {
     if (e.shiftKey) {
       selectRange(photoId);
     } else {
-      selectPhoto(photoId, e.ctrlKey || e.metaKey);
+      selectPhoto(photoId, e.ctrlKey || e.metaKey || multiSelectMode);
     }
   };
 
@@ -402,7 +409,15 @@ export const CentralWorkspace: React.FC = () => {
       )}
 
       {/* Top Workspace Toolbar */}
-      <div style={styles.toolbar}>
+      <div
+        style={{
+          ...styles.toolbar,
+          overflowX: 'auto',
+          overflowY: 'hidden',
+          gap: 8,
+          height: isMobile ? 42 : 36
+        }}
+      >
         <div style={styles.toolbarLeft}>
           {/* Workspace Mode Toggle Group */}
           <div style={styles.viewButtonGroup}>
@@ -421,6 +436,7 @@ export const CentralWorkspace: React.FC = () => {
               onClick={() => {
                 setWorkspaceMode('loupe');
                 setCurrentView('develop');
+                if (isMobile) setMobileTab('develop');
               }}
               disabled={!activePhoto}
               title="Single Photo / Loupe View (E / D)"
@@ -515,11 +531,30 @@ export const CentralWorkspace: React.FC = () => {
           {/* In Grid Mode: Photo Count & Selection Details */}
           {workspaceMode === 'grid' && (
             <div style={styles.selectionInfo}>
-              <span>{photos.length} photos</span>
+              <span style={{ whiteSpace: 'nowrap' }}>{photos.length} photos</span>
               {selectedPhotoIds.length > 0 && (
-                <span style={styles.selectionHighlight}>
-                  ({selectedPhotoIds.length} selected)
+                <span style={{ ...styles.selectionHighlight, whiteSpace: 'nowrap' }}>
+                  ({selectedPhotoIds.length})
                 </span>
+              )}
+              {isMobile && photos.length > 0 && (
+                <button
+                  style={{
+                    ...styles.zoomBtn,
+                    padding: '4px 8px',
+                    borderRadius: 4,
+                    border: '1px solid var(--border-default)',
+                    backgroundColor: multiSelectMode ? 'var(--accent-blue)' : 'var(--bg-surface)',
+                    color: multiSelectMode ? '#fff' : 'var(--text-secondary)',
+                    whiteSpace: 'nowrap'
+                  }}
+                  onClick={() => {
+                    if (multiSelectMode) clearSelection();
+                    setMultiSelectMode(prev => !prev);
+                  }}
+                >
+                  {multiSelectMode ? 'Done Select' : 'Select'}
+                </button>
               )}
             </div>
           )}
@@ -582,8 +617,8 @@ export const CentralWorkspace: React.FC = () => {
       </div>
 
       {/* Multi-Selection Batch Actions Toolbar */}
-      {hasMultiSelection && workspaceMode === 'grid' && (
-        <div style={styles.batchToolbar}>
+      {(hasMultiSelection || (isMobile && selectedPhotoIds.length > 0 && multiSelectMode)) && workspaceMode === 'grid' && (
+        <div style={{ ...styles.batchToolbar, overflowX: 'auto', whiteSpace: 'nowrap', height: isMobile ? 40 : 32 }}>
           <span style={styles.batchCount}>
             {selectedPhotoIds.length} photos selected:
           </span>
@@ -929,7 +964,11 @@ export const CentralWorkspace: React.FC = () => {
           <div
             style={{
               ...styles.photoGrid,
-              gridTemplateColumns: `repeat(auto-fill, minmax(${180 + zoomLevel * 30}px, 1fr))`
+              padding: isMobile ? 10 : 16,
+              gap: isMobile ? 8 : 12,
+              gridTemplateColumns: isMobile
+                ? `repeat(auto-fill, minmax(${Math.max(135, 110 + zoomLevel * 22)}px, 1fr))`
+                : `repeat(auto-fill, minmax(${180 + zoomLevel * 30}px, 1fr))`
             }}
           >
             {photos.map(p => {
@@ -948,6 +987,19 @@ export const CentralWorkspace: React.FC = () => {
                   onContextMenu={(e) => {
                     e.preventDefault();
                     setContextMenu({ photoId: p.id, x: e.clientX, y: e.clientY });
+                  }}
+                  onTouchStart={(e) => {
+                    const t = e.touches[0];
+                    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+                    longPressTimerRef.current = setTimeout(() => {
+                      setContextMenu({ photoId: p.id, x: t.clientX, y: t.clientY });
+                    }, 480);
+                  }}
+                  onTouchEnd={() => {
+                    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+                  }}
+                  onTouchMove={() => {
+                    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
                   }}
                 >
                   {/* Thumbnail Image Container */}
@@ -1000,9 +1052,28 @@ export const CentralWorkspace: React.FC = () => {
                       </div>
                     )}
 
+                    {/* Quick Menu Button (Touch-friendly Actions: Delete, Copy, Develop) */}
+                    <button
+                      style={{
+                        ...styles.cardEnlargeBtn,
+                        right: (isSelected || hasMultiSelection) ? 54 : 30
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        selectPhoto(p.id);
+                        setContextMenu({ photoId: p.id, x: e.clientX, y: e.clientY });
+                      }}
+                      title="Photo Actions (Delete, Copy, Edit)"
+                    >
+                      <MoreVertical size={11} color="#ffffff" />
+                    </button>
+
                     {/* Quick Lightbox / Enlarge Button */}
                     <button
-                      style={styles.cardEnlargeBtn}
+                      style={{
+                        ...styles.cardEnlargeBtn,
+                        right: (isSelected || hasMultiSelection) ? 28 : 6
+                      }}
                       onClick={(e) => {
                         e.stopPropagation();
                         selectPhoto(p.id);
@@ -1084,6 +1155,7 @@ export const CentralWorkspace: React.FC = () => {
           onRating={updateRating}
           onFavorite={toggleFavorite}
           onFlag={updateFlag}
+          onDelete={deletePhoto}
           getMediaUrl={getMediaUrl}
         />
       )}
