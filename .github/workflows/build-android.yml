@@ -36,11 +36,11 @@ jobs:
         run: |
           npm install --no-save @capacitor/core@^6.2.0 @capacitor/cli@^6.2.0 @capacitor/android@^6.2.0
           npx cap add android
-          for dir in android/app/src/main/res/mipmap-*; do
+          for dir in android/app/src/main/res/mipmap-mdpi android/app/src/main/res/mipmap-hdpi android/app/src/main/res/mipmap-xhdpi android/app/src/main/res/mipmap-xxhdpi android/app/src/main/res/mipmap-xxxhdpi; do
             if [ -d "$dir" ]; then
-              cp public/icons/icon-192.png "$dir/ic_launcher.png"
-              cp public/icons/icon-192.png "$dir/ic_launcher_round.png"
-              cp public/icons/icon-512.png "$dir/ic_launcher_foreground.png"
+              [ -f "$dir/ic_launcher.png" ] && cp public/icons/icon-192.png "$dir/ic_launcher.png" || true
+              [ -f "$dir/ic_launcher_round.png" ] && cp public/icons/icon-192.png "$dir/ic_launcher_round.png" || true
+              [ -f "$dir/ic_launcher_foreground.png" ] && cp public/icons/icon-512.png "$dir/ic_launcher_foreground.png" || true
             fi
           done
           npx cap sync android
@@ -49,7 +49,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk ../dist/Afro-Vision-AI-Studio-Mobile-1.0.1.apk
 
       - name: Upload APK to Release v1.0.1
